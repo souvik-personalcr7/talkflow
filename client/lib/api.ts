@@ -3,8 +3,18 @@ import axios from 'axios';
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api',
   withCredentials: true,
-  timeout: 30000, // 30s timeout to prevent hanging connections
+  timeout: 60000, // 60s timeout to accommodate cloud cold starts (e.g. Render free tier)
 });
+
+export const getApiErrorMessage = (error: any, fallback = 'Unable to reach the server. Please try again.'): string => {
+  if (error?.response?.data?.message) {
+    return error.response.data.message;
+  }
+  if (error?.code === 'ECONNABORTED') {
+    return 'Request timed out. The server may be waking up or unreachable—please try again.';
+  }
+  return fallback;
+};
 
 // Immediately pre-warm the backend server on cloud deployment (e.g. Render free tier cold starts)
 if (typeof window !== 'undefined') {

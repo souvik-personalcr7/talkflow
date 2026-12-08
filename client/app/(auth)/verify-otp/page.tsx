@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import api from '@/lib/api';
+import api, { getApiErrorMessage } from '@/lib/api';
 import { useToast } from '@/contexts/ToastContext';
 
 const verifyOtpSchema = z.object({
@@ -60,7 +60,7 @@ function VerifyOtpContent() {
         setServerError(res.data.message);
       }
     } catch (error: any) {
-      setServerError(error.response?.data?.message || 'Network error occurred');
+      setServerError(getApiErrorMessage(error));
     }
   };
 
@@ -78,7 +78,7 @@ function VerifyOtpContent() {
         setServerError(res.data.message);
       }
     } catch (error: any) {
-      setServerError(error.response?.data?.message || 'Network error occurred');
+      setServerError(getApiErrorMessage(error));
     } finally {
       setIsResending(false);
     }

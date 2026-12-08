@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import api from '@/lib/api';
+import api, { getApiErrorMessage } from '@/lib/api';
 import { useToast } from '@/contexts/ToastContext';
 import { Bot } from 'lucide-react';
 
@@ -40,7 +40,7 @@ export default function ForgotPasswordPage() {
         setServerError(res.data.message);
       }
     } catch (error: any) {
-      setServerError(error.response?.data?.message || 'Network error occurred');
+      setServerError(getApiErrorMessage(error));
     }
   };
 

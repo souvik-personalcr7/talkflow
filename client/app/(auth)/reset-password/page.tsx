@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useRouter, useSearchParams } from 'next/navigation';
-import api from '@/lib/api';
+import api, { getApiErrorMessage } from '@/lib/api';
 import { useToast } from '@/contexts/ToastContext';
 
 import { Eye, EyeOff } from 'lucide-react';
@@ -60,7 +60,7 @@ function ResetPasswordContent() {
         setServerError(res.data.message);
       }
     } catch (error: any) {
-      setServerError(error.response?.data?.message || 'Network error occurred');
+      setServerError(getApiErrorMessage(error));
     }
   };
 
