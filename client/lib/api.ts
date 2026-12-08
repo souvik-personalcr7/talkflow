@@ -12,17 +12,27 @@ if (typeof window !== 'undefined') {
   api.get('/health', { timeout: 15000 }).catch(() => {});
 }
 
+const AUTH_PUBLIC_ENDPOINTS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/me',
+  '/auth/forgot-password',
+  '/auth/verify-reset-otp',
+  '/auth/resend-reset-otp',
+  '/auth/reset-password',
+];
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // If we receive a 401 Unauthorized, automatically redirect to login
-    // unless the request was made to the auth endpoints directly.
-    if (
-      error.response &&
-      error.response.status === 401 &&
-      !error.config.url?.includes('/auth/login') &&
-      !error.config.url?.includes('/auth/register')
-    ) {
+    const requestUrl = error.config?.url || '';
+    const isExemptAuthEndpoint = AUTH_PUBLIC_ENDPOINTS.some((endpoint) =>
+      requestUrl.includes(endpoint)
+    );
+
+    // If we receive a 401 Unauthorized on a protected endpoint, notify auth hooks
+    // to clear session state and redirect to login.
+    if (error.response?.status === 401 && !isExemptAuthEndpoint) {
       if (typeof window !== 'undefined') {
         // We dispatch a custom event to notify our auth hooks to clear state securely
         window.dispatchEvent(new Event('auth:unauthorized'));

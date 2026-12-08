@@ -54,14 +54,21 @@ export const sendPasswordResetEmail = async (email: string, otp: string) => {
   }
 
   try {
+    const defaultFrom = process.env.MAIL_USER
+      ? `"TalkFlow" <${process.env.MAIL_USER}>`
+      : '"TalkFlow" <noreply@talkflow.com>';
+
     await transporter.sendMail({
-      from: process.env.MAIL_FROM || '"TalkFlow" <noreply@talkflow.com>',
+      from: process.env.MAIL_FROM || defaultFrom,
       to: email,
       subject,
       html: htmlContent,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error sending password reset email:', error);
-    throw new Error('Could not send email');
+    const detail = error?.response || error?.message || 'Unknown mail error';
+    const err = new Error(`Could not send email: ${detail}`) as Error & { code?: string };
+    err.code = 'EMAIL_SEND_FAILED';
+    throw err;
   }
 };

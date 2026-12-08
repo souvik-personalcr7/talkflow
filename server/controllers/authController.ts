@@ -1,6 +1,9 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
+import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User';
+import { sendPasswordResetEmail } from '../services/emailService';
 
 const generateToken = (userId: string) => {
   return jwt.sign({ userId }, process.env.JWT_SECRET as string, {
@@ -157,12 +160,40 @@ export const getCurrentUser = async (req: Request, res: Response): Promise<void>
   }
 };
 
-import crypto from 'crypto';
-import { sendPasswordResetEmail } from '../services/emailService';
-import bcrypt from 'bcrypt';
-
 const generateOtp = () => {
   return crypto.randomInt(100000, 999999).toString();
+};
+
+const sendOtpWithRollback = async (user: any, otp: string): Promise<void> => {
+  const prevState = {
+    passwordResetOtpHash: user.passwordResetOtpHash,
+    passwordResetOtpExpires: user.passwordResetOtpExpires,
+    passwordResetOtpAttempts: user.passwordResetOtpAttempts,
+    passwordResetOtpLastSentAt: user.passwordResetOtpLastSentAt,
+  };
+
+  const salt = await bcrypt.genSalt(10);
+  const otpHash = await bcrypt.hash(otp, salt);
+
+  user.passwordResetOtpHash = otpHash;
+  user.passwordResetOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
+  user.passwordResetOtpAttempts = 0;
+  user.passwordResetOtpLastSentAt = new Date();
+  await user.save();
+
+  try {
+    await sendPasswordResetEmail(user.email, otp);
+  } catch (emailError) {
+    // Restore previous OTP/cooldown state so a failed send doesn't trigger a false 60s lockout
+    user.passwordResetOtpHash = prevState.passwordResetOtpHash;
+    user.passwordResetOtpExpires = prevState.passwordResetOtpExpires;
+    user.passwordResetOtpAttempts = prevState.passwordResetOtpAttempts;
+    user.passwordResetOtpLastSentAt = prevState.passwordResetOtpLastSentAt;
+    await user.save().catch((rollbackErr: unknown) => {
+      console.error('Failed to rollback OTP state after email error:', rollbackErr);
+    });
+    throw emailError;
+  }
 };
 
 export const forgotPassword = async (req: Request, res: Response): Promise<void> => {
@@ -188,21 +219,17 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
     }
 
     const otp = generateOtp();
-    const salt = await bcrypt.genSalt(10);
-    const otpHash = await bcrypt.hash(otp, salt);
-
-    user.passwordResetOtpHash = otpHash;
-    user.passwordResetOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
-    user.passwordResetOtpAttempts = 0;
-    user.passwordResetOtpLastSentAt = new Date();
-    await user.save();
-
-    await sendPasswordResetEmail(user.email, otp);
+    await sendOtpWithRollback(user, otp);
 
     res.status(200).json(genericResponse);
-  } catch (error) {
+  } catch (error: any) {
     console.error('Forgot password error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    const isEmailError = error?.code === 'EMAIL_SEND_FAILED' || error?.message?.startsWith('Could not send email');
+    const devDetail = process.env.NODE_ENV !== 'production' && error?.message ? ` (${error.message})` : '';
+    const message = isEmailError
+      ? `Failed to send OTP email. Please check email server configuration.${devDetail}`
+      : `Server error${devDetail}`;
+    res.status(500).json({ success: false, message });
   }
 };
 
@@ -276,21 +303,17 @@ export const resendResetOtp = async (req: Request, res: Response): Promise<void>
     }
 
     const otp = generateOtp();
-    const salt = await bcrypt.genSalt(10);
-    const otpHash = await bcrypt.hash(otp, salt);
-
-    user.passwordResetOtpHash = otpHash;
-    user.passwordResetOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
-    user.passwordResetOtpAttempts = 0;
-    user.passwordResetOtpLastSentAt = new Date();
-    await user.save();
-
-    await sendPasswordResetEmail(user.email, otp);
+    await sendOtpWithRollback(user, otp);
 
     res.status(200).json({ success: true, message: 'OTP resent if account exists.' });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Resend OTP error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    const isEmailError = error?.code === 'EMAIL_SEND_FAILED' || error?.message?.startsWith('Could not send email');
+    const devDetail = process.env.NODE_ENV !== 'production' && error?.message ? ` (${error.message})` : '';
+    const message = isEmailError
+      ? `Failed to send OTP email. Please check email server configuration.${devDetail}`
+      : `Server error${devDetail}`;
+    res.status(500).json({ success: false, message });
   }
 };
 

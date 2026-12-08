@@ -3,8 +3,23 @@
 import React, { createContext, useState, useEffect, ReactNode } from 'react';
 import api from '../lib/api';
 import { User } from '../types';
-import { useRouter, usePathname } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useToast } from '../contexts/ToastContext';
+
+const PUBLIC_ROUTES = [
+  '/',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/verify-otp',
+  '/reset-password',
+];
+
+const PASSWORD_RESET_ROUTES = [
+  '/forgot-password',
+  '/verify-otp',
+  '/reset-password',
+];
 
 interface AuthContextType {
   user: User | null;
@@ -22,7 +37,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState<boolean>(true);
 
   const router = useRouter();
-  const pathname = usePathname();
   const { showToast } = useToast();
 
   const refreshUser = async (isBackground = false) => {
@@ -69,16 +83,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
       } catch (_) {}
     }
-    refreshUser(hasCachedUser);
+    const currentPath = typeof window !== 'undefined' ? window.location.pathname : '';
+    if (hasCachedUser || !PASSWORD_RESET_ROUTES.includes(currentPath)) {
+      refreshUser(hasCachedUser);
+    } else {
+      setLoading(false);
+    }
 
     const handleUnauthorized = () => {
       setUser(null);
       if (typeof window !== 'undefined') {
         localStorage.removeItem('talkflow_user');
         localStorage.removeItem('talkflow_cached_conversations');
+        if (!PUBLIC_ROUTES.includes(window.location.pathname)) {
+          router.push('/login');
+          showToast('Session expired. Please log in again.', 'error');
+        }
       }
-      router.push('/login');
-      showToast('Session expired. Please log in again.', 'error');
     };
 
     window.addEventListener('auth:unauthorized', handleUnauthorized);
