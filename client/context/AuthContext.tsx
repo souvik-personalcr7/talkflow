@@ -15,12 +15,6 @@ const PUBLIC_ROUTES = [
   '/reset-password',
 ];
 
-const PASSWORD_RESET_ROUTES = [
-  '/forgot-password',
-  '/verify-otp',
-  '/reset-password',
-];
-
 interface AuthContextType {
   user: User | null;
   loading: boolean;
@@ -84,7 +78,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       } catch (_) {}
     }
     const currentPath = typeof window !== 'undefined' ? window.location.pathname : '';
-    if (hasCachedUser || !PASSWORD_RESET_ROUTES.includes(currentPath)) {
+    if (hasCachedUser || !PUBLIC_ROUTES.includes(currentPath)) {
       refreshUser(hasCachedUser);
     } else {
       setLoading(false);
